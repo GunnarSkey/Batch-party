@@ -36,8 +36,11 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <div id="slots"></div>
 
 <h2>Check in</h2>
-<p id="done" hidden></p>
-<form id="join">
+<div id="done" hidden><p id="hello"></p>
+<form id="edit"><h2>Change my flights</h2><div id="editRows"></div><button>Save new times</button><p id="editMsg"></p></form>
+<button type="button" id="out">Not you? Sign out</button></div>
+<form id="signin"><h2>Already checked in?</h2><input name="n" placeholder="First name and last initial" required><button>Sign in</button><p id="signMsg"></p></form>
+<form id="join"><h2>New check-in</h2>
 <label>First name and last initial<input name="n" placeholder="Mike S." required></label>
 <label>Your house<small>Your team and who you will be staying with</small><select name="h" required></select></label>
 <div class="when"><label>Arrival day<select name="ad" required></select></label>
@@ -74,8 +77,13 @@ const URL_="https://hcltorietmxcujfhwzbr.supabase.co", KEY="sb_publishable_wESlf
 const HOUSES=["Priestier’s Posse","Mark’s Marauders","Adam’s Airmen","The Overflow"];
 
 const opt=(v,t)=>`<option value="${v}">${t}</option>`;
+$("editRows").innerHTML=[...document.querySelectorAll(".when")].map(x=>x.outerHTML).join("");
+const norm=x=>x.toLowerCase().replace(/[\s.]/g,"");
+const when=(f,p)=>f[p+"d"].value+"T"+f[p+"h"].value.padStart(2,"0")+":"+f[p+"m"].value.padStart(2,"0");
+const getMe=()=>{try{return localStorage.getItem("me")}catch(e){return null}};
+const setMe=v=>{try{v?localStorage.setItem("me",v):localStorage.removeItem("me")}catch(e){}};
 const DAYS=opt("","Choose a day")+[14,15,16,17,18].map(n=>opt("2027-01-"+n,new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))).join("");
-for(const n of ["ad","dd"])document.querySelector(`[name=${n}]`).innerHTML=DAYS;
+for(const x of document.querySelectorAll(".when select"))x.innerHTML=DAYS;
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
@@ -96,11 +104,9 @@ async function load(){
     const c=i===3?(open?"gray":"green"):n>=4?"green":n>=2?"orange":n===1?"red":"gray";
     const t=i===3?(open?"Opens when houses are full":"Open"):text(n);
     return `<p><span><b>${esc(h)}</b> ${NOTES[i]}</span><span class="pill ${c}">${t}</span></p>`}).join("");
-  // One check-in per phone; unlocks if the best man deletes that player
-  let me=null;try{me=localStorage.getItem("me")}catch(e){}
-  const mine=p.data.find(x=>x.name===me);
-  $("join").hidden=!!mine&&!isAdmin;$("done").hidden=!$("join").hidden;
-  if(mine)$("done").textContent="You’re checked in as "+mine.name+" ("+mine.house+"). Ask the best man for changes.";
+  const me=getMe(), mine=me&&p.data.find(x=>norm(x.name)===norm(me));
+  $("done").hidden=!mine;$("signin").hidden=!!mine;$("join").hidden=!!mine&&!isAdmin;
+  if(mine)$("hello").textContent="You’re checked in as "+mine.name+" ("+mine.house+").";
   const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
   $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.name,x.house,x.t]));
   // House score = average of members' points + house bonuses/penalties
@@ -118,11 +124,22 @@ async function load(){
 }
 
 $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
-  const when=p=>f[p+"d"].value+"T"+f[p+"h"].value.padStart(2,"0")+":"+f[p+"m"].value.padStart(2,"0");
-  if(when("d")<=when("a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
-  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:when("a"),d:when("d")});
+  if(when(f,"d")<=when(f,"a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
+  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:when(f,"a"),d:when(f,"d")});
   $("joinMsg").textContent=error?error.message.includes("full")?"That house isn’t available. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
-  if(!error){try{localStorage.setItem("me",f.n.value.trim())}catch(e){}f.reset();load()}};
+  if(!error){setMe(f.n.value.trim());f.reset();load()}};
+$("signin").onsubmit=async e=>{e.preventDefault();const n=e.target.n.value.trim();
+  const {data,error}=await db.from("players").select("name");
+  if(error){$("signMsg").textContent="Couldn’t connect. Try again.";return}
+  const hit=data.find(x=>norm(x.name)===norm(n));
+  if(!hit){$("signMsg").textContent="No check-in under that name. Fill out a new one below.";$("join").n.value=n;return}
+  setMe(hit.name);$("signMsg").textContent="";e.target.reset();load()};
+$("edit").onsubmit=async e=>{e.preventDefault();const f=e.target;
+  if(when(f,"d")<=when(f,"a")){$("editMsg").textContent="Leaving has to be after arriving.";return}
+  const {error}=await db.rpc("update_travel",{n:getMe(),a:when(f,"a"),d:when(f,"d")});
+  $("editMsg").textContent=error?"Not saved. Try again or ask the best man.":"New times saved.";
+  if(!error){f.reset();load()}};
+$("out").onclick=()=>{setMe(null);$("editMsg").textContent=$("joinMsg").textContent="";load()};
 // The PIN is a screen lock; the saved Supabase login is what actually allows changes
 let code="";
 const dots=()=>$("dots").textContent=[0,1,2,3].map(i=>i<code.length?"●":"○").join(" ");
@@ -150,6 +167,6 @@ function show(){
   document.querySelectorAll("section").forEach(x=>x.hidden=x.id!==v);
   document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   scrollTo(0,0)}
-onhashchange=show;show();
+onhashchange=show;if(!getMe()&&!location.hash)location.hash="checkin";show();
 load();setInterval(load,10000);
 </script></body></html>
