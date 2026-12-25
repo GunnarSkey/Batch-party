@@ -6,7 +6,7 @@
 <style>
 :root{color-scheme:light dark;--bg:#eef1f6;--ink:#172033;--card:#fff;--gold:#c28a12}
 @media(prefers-color-scheme:dark){:root{--bg:#131a2b;--ink:#eef1f6;--card:#1e2940;--gold:#e8b640}}
-body{margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:16px Karla,sans-serif}
+body{overflow-x:hidden;margin:0 auto;max-width:34rem;padding:1rem;background:var(--bg);color:var(--ink);font:16px Karla,sans-serif}
 h1,h2{font-family:'Alfa Slab One',serif;font-weight:400}h1{color:var(--gold);font-size:2.4rem}
 input,select,button{box-sizing:border-box;width:100%;padding:.7rem;margin:.25rem 0;font:inherit;border:1px solid #8a93a8;border-radius:6px;background:var(--card);color:var(--ink)}
 button{background:var(--gold);color:#131a2b;font-weight:700;border:0}
@@ -26,10 +26,18 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 #dots{text-align:center;font-size:1.8rem}
 #keys{display:grid;grid-template-columns:repeat(3,4.8rem);gap:1rem;justify-content:center;touch-action:manipulation}
 #keys button{height:4.8rem;border-radius:50%;font-size:1.7rem;margin:0;background:var(--card);color:var(--ink);border:1px solid #8a93a8}
-.day{border-left:3px solid var(--gold);padding-left:.8rem}
-.ev{background:var(--card);border-radius:8px;padding:.6rem;margin:.5rem 0;font-weight:700}
-.arr{font-size:.8rem;opacity:.7;margin:.25rem 0}
-#travel{font-size:.85rem}#travel th button{font-size:.85rem;padding:.4rem}
+#timeline{position:relative;padding:0 0 40vh 1.8rem}
+#timeline::before,#fill{content:"";position:absolute;left:.4rem;top:0;width:3px}
+#timeline::before{bottom:40vh;background:#8a93a855}
+#fill{background:var(--gold);max-height:calc(100% - 40vh);transition:height .2s}
+.item{position:relative;opacity:0;transform:translateX(2rem);transition:opacity .5s,transform .5s}
+.item.in{opacity:1;transform:none}
+.item::before{content:"";position:absolute;left:-1.65rem;top:50%;width:9px;height:9px;margin-top:-4px;border-radius:50%;background:#8a93a8}
+.date{font:1.5rem 'Alfa Slab One',serif;margin:2rem 0 .8rem}
+.ev{background:var(--card);border-radius:8px;padding:.9rem;margin:.9rem 0;font-weight:700}
+.ev::before,.date::before{background:var(--gold);width:15px;height:15px;margin-top:-7px;left:-1.83rem}
+.arr{font-size:.8rem;margin:.6rem 0;color:#7d879d}
+@media(prefers-reduced-motion:reduce){.item{opacity:1;transform:none;transition:none}}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -102,6 +110,11 @@ for(const x of document.querySelectorAll(".when select"))x.innerHTML=DAYS;
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
+let lastPlan="";
+const seen=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");seen.unobserve(e.target)}}),{rootMargin:"0px 0px -90px 0px"});
+function grow(){const t=document.getElementById("timeline"),f=document.getElementById("fill");
+  if(f)f.style.height=Math.max(0,Math.min(t.offsetHeight,innerHeight*.7-t.getBoundingClientRect().top))+"px"}
+addEventListener("scroll",grow,{passive:true});
 let isAdmin=false, travelData=[], sortBy="arrive";
 const stamp=t=>new Date(t).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" "+t.slice(11,16);
 function drawTravel(){
@@ -141,8 +154,11 @@ async function load(){
   const [ev,ar]=await Promise.all([db.from("events").select().order("starts"),db.rpc("travel_times")]);
   if(ev.error||ar.error)return;
   const items=ev.data.map(x=>({t:x.starts,h:"ev",x:x.title})).concat(ar.data.flatMap(x=>[{t:x.arrive,h:"arr",x:x.name+" arrives"},{t:x.depart,h:"arr",x:x.name+" leaves"}])).sort((a,b)=>a.t.localeCompare(b.t));
-  $("timeline").innerHTML=[14,15,16,17,18].map(n=>{const d="2027-01-"+n,list=items.filter(i=>i.t.startsWith(d));
-    return `<div class="day"><h2>${dayName(n)}</h2>${list.map(i=>`<div class="${i.h}">${i.t.slice(11,16)} · ${esc(i.x)}</div>`).join("")||"<p class='arr'>Nothing scheduled yet</p>"}</div>`}).join("");
+  const html='<i id="fill"></i>'+[14,15,16,17,18].map(n=>`<div class="item date">${dayName(n)}</div>`+
+    items.filter(x=>x.t.startsWith("2027-01-"+n)).map(x=>`<div class="item ${x.h}">${x.t.slice(11,16)} · ${esc(x.x)}</div>`).join("")).join("");
+  if(html!==lastPlan){ // redraw only on changes, so the animation doesn't replay every refresh
+    lastPlan=html;$("timeline").innerHTML=html;
+    document.querySelectorAll("#timeline .item").forEach(x=>seen.observe(x));grow()}
   if(!isAdmin)return;
   $("eventList").innerHTML=ev.data.map(x=>`<button type="button" data-id="${x.id}">${x.starts.slice(5,16).replace("T"," ")} ${esc(x.title)} (tap to delete)</button>`).join("");
   $("log").innerHTML=s.data.slice(0,15).map(r=>`<button data-id="${r.id}">Day ${r.day}: ${esc(r.house||solo.find(x=>x.id===r.player_id)?.name)}, ${r.pts} (${esc(r.event)})</button>`).join("");
@@ -203,7 +219,7 @@ function show(){
   const v=["plan","checkin","bestman"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
   document.querySelectorAll("section").forEach(x=>x.hidden=x.id!==v);
   document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  scrollTo(0,0)}
+  scrollTo(0,0);grow()}
 onhashchange=show;if(!getMe()&&!location.hash)location.hash="checkin";show();
 load();setInterval(load,10000);
 </script></body></html>
