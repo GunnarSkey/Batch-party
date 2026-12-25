@@ -23,6 +23,9 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 .pill{padding:.1rem .6rem;border-radius:1rem;color:#fff;font-weight:700;text-align:center;align-self:center}.green{background:#1d7a3d}.orange{background:#b35c00}.red{background:#c02626}.gray{background:#667}
 #slots{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
 #slots p{flex-direction:column;justify-content:space-between;align-items:center;text-align:center;margin:0;padding:.6rem;gap:.4rem;background:var(--card);border:2px solid var(--gold);border-radius:8px}
+#dots{text-align:center;font-size:1.8rem}
+#keys{display:grid;grid-template-columns:repeat(3,4.8rem);gap:1rem;justify-content:center;touch-action:manipulation}
+#keys button{height:4.8rem;border-radius:50%;font-size:1.7rem;margin:0;background:var(--card);color:var(--ink);border:1px solid #8a93a8}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -33,6 +36,7 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <div id="slots"></div>
 
 <h2>Check in</h2>
+<p id="done" hidden></p>
 <form id="join">
 <label>First name and last initial<input name="n" placeholder="Mike S." required></label>
 <label>Your house<small>Your team and who you will be staying with</small><select name="h" required></select></label>
@@ -47,7 +51,8 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 </section>
 
 <section id="bestman" hidden><h2>Best man only</h2>
-<form id="login"><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Password" required><button>Log in</button></form>
+<div id="pin"><p id="dots">○ ○ ○ ○</p><div id="keys"></div></div>
+<form id="login" hidden><p>First time on this phone: log in once. After that, just the PIN.</p><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Password" required><button>Log in</button></form>
 <div id="admin" hidden>
 <h2>Give or take points</h2>
 <form id="award">
@@ -91,6 +96,11 @@ async function load(){
     const c=i===3?(open?"gray":"green"):n>=4?"green":n>=2?"orange":n===1?"red":"gray";
     const t=i===3?(open?"Opens when houses are full":"Open"):text(n);
     return `<p><span><b>${esc(h)}</b> ${NOTES[i]}</span><span class="pill ${c}">${t}</span></p>`}).join("");
+  // One check-in per phone; unlocks if the best man deletes that player
+  let me=null;try{me=localStorage.getItem("me")}catch(e){}
+  const mine=p.data.find(x=>x.name===me);
+  $("join").hidden=!!mine&&!isAdmin;$("done").hidden=!$("join").hidden;
+  if(mine)$("done").textContent="You’re checked in as "+mine.name+" ("+mine.house+"). Ask the best man for changes.";
   const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
   $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.name,x.house,x.t]));
   // House score = average of members' points + house bonuses/penalties
@@ -112,11 +122,24 @@ $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
   if(when("d")<=when("a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
   const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:when("a"),d:when("d")});
   $("joinMsg").textContent=error?error.message.includes("full")?"That house isn’t available. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
-  if(!error){f.reset();load()}};
+  if(!error){try{localStorage.setItem("me",f.n.value.trim())}catch(e){}f.reset();load()}};
+// The PIN is a screen lock; the saved Supabase login is what actually allows changes
+let code="";
+const dots=()=>$("dots").textContent=[0,1,2,3].map(i=>i<code.length?"●":"○").join(" ");
+const unlock=()=>{isAdmin=true;$("pin").hidden=$("login").hidden=true;$("admin").hidden=false;load()};
+$("keys").innerHTML=["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>k?`<button type="button">${k}</button>`:"<span></span>").join("");
+$("keys").onclick=async e=>{const b=e.target.closest("button");if(!b)return;
+  code=b.textContent==="⌫"?code.slice(0,-1):(code+b.textContent).slice(0,4);dots();
+  if(code.length<4)return;
+  const ok=code==="8017";code="";
+  if(!ok){$("dots").textContent="Wrong PIN";setTimeout(dots,900);return}
+  dots();
+  const {data}=await db.auth.getSession();
+  if(data.session)unlock();else{$("pin").hidden=true;$("login").hidden=false}};
 $("login").onsubmit=async e=>{e.preventDefault();const f=e.target;
   const {error}=await db.auth.signInWithPassword({email:f.e.value,password:f.p.value});
   if(error)return alert(error.message);
-  isAdmin=true;f.hidden=true;$("admin").hidden=false;load()};
+  unlock()};
 $("award").onsubmit=async e=>{e.preventDefault();const f=e.target,[k,v]=[f.who.value.slice(0,1),f.who.value.slice(2)];
   const {error}=await db.from("points").insert({day:+f.day.value,event:f.ev.value,pts:+f.pts.value,[k==="h"?"house":"player_id"]:v});
   if(error)return alert(error.message);
