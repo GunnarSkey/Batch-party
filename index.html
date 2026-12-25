@@ -19,6 +19,10 @@ nav a[aria-current]{color:var(--gold)}
 label,small{display:block}label{margin-top:.6rem;font-weight:700}small{font-weight:400}
 input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 #slots p{display:flex;justify-content:space-between;gap:1rem;margin:.3rem 0}
+.when{display:grid;grid-template-columns:2fr 1fr 1fr;gap:.4rem;align-items:end}.when label{min-width:0;font-size:.85rem}.when input,.when select{min-height:2.9rem}
+.pill{padding:.1rem .6rem;border-radius:1rem;color:#fff;font-weight:700;text-align:center;align-self:center}.green{background:#1d7a3d}.orange{background:#b35c00}.red{background:#c02626}.gray{background:#667}
+#slots{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#slots p{flex-direction:column;justify-content:space-between;align-items:center;text-align:center;margin:0;padding:.6rem;gap:.4rem;background:var(--card);border:2px solid var(--gold);border-radius:8px}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -26,16 +30,18 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <h2>House Cup</h2><table id="houses"></table>
 </section>
 <section id="checkin" hidden>
+<div id="slots"></div>
 
 <h2>Check in</h2>
 <form id="join">
 <label>First name and last initial<input name="n" placeholder="Mike S." required></label>
 <label>Your house<small>Your team and who you will be staying with</small><select name="h" required></select></label>
-<div id="slots"></div>
-<label>Arrival date<input type="date" name="ad" required></label>
-<label>Arrival time<input type="time" name="at" required></label>
-<label>Leaving date<input type="date" name="dd" required></label>
-<label>Leaving time<input type="time" name="dt" required></label>
+<div class="when"><label>Arrival day<select name="ad" required></select></label>
+<label>Hour (0–23)<input type="number" inputmode="numeric" name="ah" min="0" max="23" placeholder="14" required></label>
+<label>Minute<input type="number" inputmode="numeric" name="am" min="0" max="59" placeholder="30" required></label></div>
+<div class="when"><label>Leaving day<select name="dd" required></select></label>
+<label>Hour (0–23)<input type="number" inputmode="numeric" name="dh" min="0" max="23" placeholder="14" required></label>
+<label>Minute<input type="number" inputmode="numeric" name="dm" min="0" max="59" placeholder="30" required></label></div>
 <button>Check in</button><p id="joinMsg"></p>
 </form>
 </section>
@@ -62,6 +68,9 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 const URL_="https://hcltorietmxcujfhwzbr.supabase.co", KEY="sb_publishable_wESlfXZL8lGmhTU1qZA8qQ_nshAhi4g";
 const HOUSES=["Priestier’s Posse","Mark’s Marauders","Adam’s Airmen","The Overflow"];
 
+const opt=(v,t)=>`<option value="${v}">${t}</option>`;
+const DAYS=opt("","Choose a day")+[14,15,16,17,18].map(n=>opt("2027-01-"+n,new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))).join("");
+for(const n of ["ad","dd"])document.querySelector(`[name=${n}]`).innerHTML=DAYS;
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
@@ -72,11 +81,16 @@ $("join").h.innerHTML='<option value="">Choose a house</option>'+HOUSES.map(h=>"
 async function load(){
   const [p,s]=await Promise.all([db.from("players").select(),db.from("points").select().order("id",{ascending:false})]);
   if(p.error||s.error)return;
-  HOUSES.forEach((h,i)=>{const o=$("join").h.options[i+1],left=Math.max(0,SLOTS[i]-p.data.filter(x=>x.house===h).length);
-    o.disabled=left===0;
-    o.textContent=h+(NOTES[i]?" (has a cat)":"")+(left===0?" (full)":"")});
-  $("slots").innerHTML=HOUSES.map((h,i)=>{const left=Math.max(0,SLOTS[i]-p.data.filter(x=>x.house===h).length);
-    return "<p><span><b>"+esc(h)+"</b> "+NOTES[i]+"</span><span>"+(left===Infinity?"Unlimited":left?left+" left":"Full")+"</span></p>"}).join("");
+  const left=HOUSES.map((h,i)=>Math.max(0,SLOTS[i]-p.data.filter(x=>x.house===h).length));
+  const open=left.slice(0,3).some(n=>n>0); // Overflow (4th) stays locked while any house has room
+  const text=n=>n===0?"Full":n+(n===1?" slot left":" slots left");
+  HOUSES.forEach((h,i)=>{const o=$("join").h.options[i+1];
+    o.disabled=i===3?open:left[i]===0;
+    o.textContent=h+(NOTES[i]?" (has a cat)":"")+" – "+(i===3?(open?"locked":"open"):text(left[i]))});
+  $("slots").innerHTML=HOUSES.map((h,i)=>{const n=left[i];
+    const c=i===3?(open?"gray":"green"):n>=4?"green":n>=2?"orange":n===1?"red":"gray";
+    const t=i===3?(open?"Opens when houses are full":"Open"):text(n);
+    return `<p><span><b>${esc(h)}</b> ${NOTES[i]}</span><span class="pill ${c}">${t}</span></p>`}).join("");
   const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
   $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.name,x.house,x.t]));
   // House score = average of members' points + house bonuses/penalties
@@ -94,8 +108,10 @@ async function load(){
 }
 
 $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
-  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:f.ad.value+"T"+f.at.value,d:f.dd.value+"T"+f.dt.value});
-  $("joinMsg").textContent=error?error.message.includes("full")?"That house just filled up. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
+  const when=p=>f[p+"d"].value+"T"+f[p+"h"].value.padStart(2,"0")+":"+f[p+"m"].value.padStart(2,"0");
+  if(when("d")<=when("a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
+  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:when("a"),d:when("d")});
+  $("joinMsg").textContent=error?error.message.includes("full")?"That house isn’t available. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
   if(!error){f.reset();load()}};
 $("login").onsubmit=async e=>{e.preventDefault();const f=e.target;
   const {error}=await db.auth.signInWithPassword({email:f.e.value,password:f.p.value});
