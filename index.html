@@ -16,6 +16,9 @@ body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid #8a93a855;padding-bottom:env(safe-area-inset-bottom)}
 nav a{flex:1;text-align:center;padding:1.1rem;color:var(--ink);text-decoration:none;font-weight:700}
 nav a[aria-current]{color:var(--gold)}
+label,small{display:block}label{margin-top:.6rem;font-weight:700}small{font-weight:400}
+input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
+#slots p{display:flex;justify-content:space-between;gap:1rem;margin:.3rem 0}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -26,11 +29,13 @@ nav a[aria-current]{color:var(--gold)}
 
 <h2>Check in</h2>
 <form id="join">
-<label>Your name<input name="n" required></label>
-<label>Your house (where you’re living)<select name="h"></select></label>
-<label>Address or hotel<input name="s" required></label>
-<label>Arriving<input type="datetime-local" name="a" required></label>
-<label>Leaving<input type="datetime-local" name="d" required></label>
+<label>First name and last initial<input name="n" placeholder="Mike S." required></label>
+<label>Your house<small>Your team and who you will be staying with</small><select name="h" required></select></label>
+<div id="slots"></div>
+<label>Arrival date<input type="date" name="ad" required></label>
+<label>Arrival time<input type="time" name="at" required></label>
+<label>Leaving date<input type="date" name="dd" required></label>
+<label>Leaving time<input type="time" name="dt" required></label>
 <button>Check in</button><p id="joinMsg"></p>
 </form>
 </section>
@@ -61,11 +66,17 @@ const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
 let isAdmin=false;
-$("join").h.innerHTML=HOUSES.map(h=>"<option>"+esc(h)+"</option>").join("");
+const SLOTS=[7,5,5,Infinity], NOTES=["","🐈 Has a cat","",""];
+$("join").h.innerHTML='<option value="">Choose a house</option>'+HOUSES.map(h=>"<option value='"+esc(h)+"'>"+esc(h)+"</option>").join("");
 
 async function load(){
   const [p,s]=await Promise.all([db.from("players").select(),db.from("points").select().order("id",{ascending:false})]);
   if(p.error||s.error)return;
+  HOUSES.forEach((h,i)=>{const o=$("join").h.options[i+1],left=Math.max(0,SLOTS[i]-p.data.filter(x=>x.house===h).length);
+    o.disabled=left===0;
+    o.textContent=h+(NOTES[i]?" (has a cat)":"")+(left===0?" (full)":"")});
+  $("slots").innerHTML=HOUSES.map((h,i)=>{const left=Math.max(0,SLOTS[i]-p.data.filter(x=>x.house===h).length);
+    return "<p><span><b>"+esc(h)+"</b> "+NOTES[i]+"</span><span>"+(left===Infinity?"Unlimited":left?left+" left":"Full")+"</span></p>"}).join("");
   const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
   $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.name,x.house,x.t]));
   // House score = average of members' points + house bonuses/penalties
@@ -79,12 +90,12 @@ async function load(){
   if(!isAdmin)return;
   $("log").innerHTML=s.data.slice(0,15).map(r=>`<button data-id="${r.id}">Day ${r.day}: ${esc(r.house||solo.find(x=>x.id===r.player_id)?.name)}, ${r.pts} (${esc(r.event)})</button>`).join("");
   const t=await db.from("travel").select().order("arrive");
-  if(t.data)$("travel").innerHTML=rows(t.data.map(x=>[x.name,x.stay,x.arrive.slice(5,16).replace("T"," "),x.depart.slice(5,16).replace("T"," ")]));
+  if(t.data)$("travel").innerHTML=rows(t.data.map(x=>[x.name,x.arrive.slice(5,16).replace("T"," "),x.depart.slice(5,16).replace("T"," ")]));
 }
 
 $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
-  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:f.s.value,a:f.a.value,d:f.d.value});
-  $("joinMsg").textContent=error?"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
+  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:f.ad.value+"T"+f.at.value,d:f.dd.value+"T"+f.dt.value});
+  $("joinMsg").textContent=error?error.message.includes("full")?"That house just filled up. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
   if(!error){f.reset();load()}};
 $("login").onsubmit=async e=>{e.preventDefault();const f=e.target;
   const {error}=await db.auth.signInWithPassword({email:f.e.value,password:f.p.value});
