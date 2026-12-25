@@ -38,10 +38,12 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <h2>Check in</h2>
 <div id="done" hidden><p id="hello"></p>
 <form id="edit"><h2>Change my flights</h2><div id="editRows"></div><button>Save new times</button><p id="editMsg"></p></form>
+<form id="nick"><h2>Nickname</h2><input name="k" maxlength="30" placeholder="Leave blank to remove"><button>Save nickname</button><p id="nickMsg"></p></form>
 <button type="button" id="out">Not you? Sign out</button></div>
 <form id="signin"><h2>Already checked in?</h2><input name="n" placeholder="First name and last initial" required><button>Sign in</button><p id="signMsg"></p></form>
 <form id="join"><h2>New check-in</h2>
 <label>First name and last initial<input name="n" placeholder="Mike S." required></label>
+<label>Nickname (optional)<input name="k" maxlength="30"></label>
 <label>Your house<small>Your team and who you will be staying with</small><select name="h" required></select></label>
 <div class="when"><label>Arrival day<select name="ad" required></select></label>
 <label>Hour (0–23)<input type="number" inputmode="numeric" name="ah" min="0" max="23" placeholder="14" required></label>
@@ -77,7 +79,7 @@ const URL_="https://hcltorietmxcujfhwzbr.supabase.co", KEY="sb_publishable_wESlf
 const HOUSES=["Priestier’s Posse","Mark’s Marauders","Adam’s Airmen","The Overflow"];
 
 const opt=(v,t)=>`<option value="${v}">${t}</option>`;
-$("editRows").innerHTML=[...document.querySelectorAll(".when")].map(x=>x.outerHTML).join("");
+document.getElementById("editRows").innerHTML=[...document.querySelectorAll(".when")].map(x=>x.outerHTML).join("");
 const norm=x=>x.toLowerCase().replace(/[\s.]/g,"");
 const when=(f,p)=>f[p+"d"].value+"T"+f[p+"h"].value.padStart(2,"0")+":"+f[p+"m"].value.padStart(2,"0");
 const getMe=()=>{try{return localStorage.getItem("me")}catch(e){return null}};
@@ -108,7 +110,7 @@ async function load(){
   $("done").hidden=!mine;$("signin").hidden=!!mine;$("join").hidden=!!mine&&!isAdmin;
   if(mine)$("hello").textContent="You’re checked in as "+mine.name+" ("+mine.house+").";
   const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
-  $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.name,x.house,x.t]));
+  $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.nick?x.name+" the artist formerly known as "+x.nick:x.name,x.house,x.t]));
   // House score = average of members' points + house bonuses/penalties
   const hs=HOUSES.map(h=>{const m=solo.filter(x=>x.house===h);
     const avg=m.length?m.reduce((n,x)=>n+x.t,0)/m.length:0;
@@ -127,7 +129,7 @@ $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
   if(when(f,"d")<=when(f,"a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
   const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:f.h.value,s:"",a:when(f,"a"),d:when(f,"d")});
   $("joinMsg").textContent=error?error.message.includes("full")?"That house isn’t available. Pick another.":"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
-  if(!error){setMe(f.n.value.trim());f.reset();load()}};
+  if(!error){setMe(f.n.value.trim());if(f.k.value.trim())await db.rpc("set_nickname",{n:f.n.value.trim(),k:f.k.value});f.reset();load()}};
 $("signin").onsubmit=async e=>{e.preventDefault();const n=e.target.n.value.trim();
   const {data,error}=await db.from("players").select("name");
   if(error){$("signMsg").textContent="Couldn’t connect. Try again.";return}
@@ -139,7 +141,11 @@ $("edit").onsubmit=async e=>{e.preventDefault();const f=e.target;
   const {error}=await db.rpc("update_travel",{n:getMe(),a:when(f,"a"),d:when(f,"d")});
   $("editMsg").textContent=error?"Not saved. Try again or ask the best man.":"New times saved.";
   if(!error){f.reset();load()}};
-$("out").onclick=()=>{setMe(null);$("editMsg").textContent=$("joinMsg").textContent="";load()};
+$("nick").onsubmit=async e=>{e.preventDefault();const f=e.target;
+  const {error}=await db.rpc("set_nickname",{n:getMe(),k:f.k.value});
+  $("nickMsg").textContent=error?"Not saved. Try again.":"Nickname saved.";
+  if(!error){f.reset();load()}};
+$("out").onclick=()=>{setMe(null);$("nickMsg").textContent=$("editMsg").textContent=$("joinMsg").textContent="";load()};
 // The PIN is a screen lock; the saved Supabase login is what actually allows changes
 let code="";
 const dots=()=>$("dots").textContent=[0,1,2,3].map(i=>i<code.length?"●":"○").join(" ");
