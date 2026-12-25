@@ -30,8 +30,10 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 #timeline::before,#fill{content:"";position:absolute;left:.4rem;top:0;width:3px}
 #timeline::before{bottom:40vh;background:#8a93a855}
 #fill{background:var(--gold);max-height:calc(100% - 40vh);transition:height .2s}
-.item{position:relative;opacity:0;transform:translateX(2rem);transition:opacity .5s,transform .5s,font-size .3s}
-.ev.now{font-size:1.45rem}
+.item{position:relative;opacity:0;transform:translateX(2rem);transition:opacity .5s,transform .5s}
+/* scaling instead of resizing text means neighbours never move */
+.item.ev{margin-right:22%;transform-origin:-1.36rem 50%;transition:opacity .5s,transform 1.1s ease-in-out}
+.item.ev.now{transform:scale(1.22)}
 .item.in{opacity:1;transform:none}
 .item::before{content:"";position:absolute;left:-1.65rem;top:50%;width:9px;height:9px;margin-top:-4px;border-radius:50%;background:#8a93a8}
 .date{font:1.5rem 'Alfa Slab One',serif;margin:2rem 0 .8rem}
@@ -39,11 +41,29 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 .ev::before,.date::before{background:var(--gold);width:15px;height:15px;margin-top:-7px;left:-1.83rem}
 .arr{font-size:.8rem;margin:.6rem 0;color:#7d879d}
 @media(prefers-reduced-motion:reduce){.item{opacity:1;transform:none;transition:none}}
+.toggle{display:flex;gap:.4rem;margin-bottom:1rem}.toggle button{background:var(--card);color:var(--ink)}.toggle [aria-pressed=true]{background:var(--gold);color:#131a2b}
+#podium{display:flex;align-items:flex-end;gap:.4rem;margin-bottom:1rem;text-align:center;font-weight:700}
+.step{flex:1;min-width:0;overflow-wrap:anywhere;position:relative}
+.block{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:10px 10px 0 0;color:#131a2b;margin-top:.4rem}
+.block b{font-size:1.8rem}.block strong{font:1.6rem 'Alfa Slab One',serif}
+.p0 .block{height:9rem;background:#e8b640}.p1 .block{height:7rem;background:#c3c9d4}.p2 .block{height:6rem;background:#cd8b5a}
+.block .up,.block .down{color:#131a2b}
+.row{display:flex;align-items:center;gap:.7rem;position:relative;background:var(--card);border-radius:8px;padding:.6rem .8rem;margin:.4rem 0}
+.row>div{flex:1}.row small{opacity:.7}
+.house{position:relative;color:#fff;border-radius:10px;padding:.9rem;margin:.6rem 0}
+.house strong{float:right;font:1.5rem 'Alfa Slab One',serif}
+.bar{height:.7rem;background:#0005;border-radius:1rem;margin-top:.7rem}.bar i{display:block;height:100%;background:#fff;border-radius:1rem;transition:width .6s}
+.up{color:#1d9a4d;font-style:normal}.down{color:#e0453a;font-style:normal}
+.flash{position:absolute;right:.5rem;top:-.6rem;background:#fff;border-radius:1rem;padding:.1rem .6rem;font-weight:700;box-shadow:0 2px 6px #0006;animation:pop 4s forwards}
+@keyframes pop{0%{transform:scale(.3)}10%{transform:scale(1.4)}20%,80%{transform:none;opacity:1}100%{opacity:0;visibility:hidden}}
+#feed p{margin:.3rem 0;padding:.5rem .7rem;background:var(--card);border-radius:8px}#feed small{display:inline;opacity:.6}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
-<h2>Individual</h2><table id="solo"></table>
-<h2>House Cup</h2><table id="houses"></table>
+<div class="toggle"><button type="button" data-v="solo">Individual</button><button type="button" data-v="houses">House Cup</button></div>
+<div id="solo"><div id="podium"></div><div id="ranks"></div></div>
+<div id="houses"></div>
+<h2>Recent highlights</h2><div id="feed"></div>
 </section>
 <section id="plan" hidden><h2>Itinerary</h2><div id="timeline"></div></section>
 <section id="checkin" hidden>
@@ -131,6 +151,49 @@ function drawTravel(){
 const SLOTS=[7,5,5,Infinity], NOTES=["","🐈 Has a cat","",""];
 $("join").h.innerHTML='<option value="">Choose a house</option>'+HOUSES.map(h=>"<option value='"+esc(h)+"'>"+esc(h)+"</option>").join("");
 
+const COLORS=["#b3261e","#1d7a3d","#1f4fa3","#6b3fa0"];
+function standings(players,pts){
+  const sum=a=>a.reduce((n,r)=>n+r.pts,0);
+  const solo=players.map(x=>({...x,t:sum(pts.filter(r=>r.player_id===x.id))})).sort((a,b)=>b.t-a.t||a.name.localeCompare(b.name));
+  // House score = average of members' points + house bonuses/penalties
+  const hs=HOUSES.map((h,i)=>{const m=solo.filter(x=>x.house===h);
+    return {h,c:COLORS[i],t:Math.round((m.length?sum(m.map(x=>({pts:x.t})))/m.length:0)+sum(pts.filter(r=>r.house===h)))}}).sort((a,b)=>b.t-a.t);
+  return {solo,hs}}
+let lastScores="", lastId=null;
+function drawScores(solo,hs,players,pts){
+  const sig=JSON.stringify([solo,hs,pts]);
+  if(sig===lastScores)return;
+  lastScores=sig;
+  // arrows compare with the standings before the latest award
+  const before=standings(players,pts.slice(1));
+  const move=(now,old)=>old>now?'<i class="up">▲</i>':old<now?'<i class="down">▼</i>':"";
+  const fresh=lastId===null?[]:pts.filter(r=>r.id>lastId);
+  lastId=Math.max(0,...pts.map(r=>r.id));
+  const flash=match=>{const a=fresh.filter(match);if(!a.length)return "";
+    const n=a.reduce((t,r)=>t+r.pts,0);return `<em class="flash ${n<0?"down":"up"}">${n>0?"+":""}${n}</em>`};
+  const at=new Map([...document.querySelectorAll("#home [data-id]")].map(x=>[x.dataset.id,x.getBoundingClientRect().top]));
+  const last=solo.length>3&&solo.at(-1).t<solo.at(-2).t?solo.at(-1).id:null;
+  const who=x=>esc(x.name)+(x.id===last?" 🐢":"")+(x.nick?`<small>the artist formerly known as ${esc(x.nick)}</small>`:"");
+  const arrow=(x,i)=>move(i,before.solo.findIndex(y=>y.id===x.id));
+  $("podium").innerHTML=[1,0,2].filter(i=>solo[i]).map(i=>{const x=solo[i];
+    return `<div class="step p${i}" data-id="${x.id}"><div>${who(x)}</div><div class="block"><b>${["🥇","🥈","🥉"][i]}</b><strong>${x.t}</strong>${arrow(x,i)}${flash(r=>r.player_id===x.id)}</div></div>`}).join("")||"<p>No one has checked in yet.</p>";
+  $("ranks").innerHTML=solo.slice(3).map((x,i)=>`<div class="row" data-id="${x.id}"><span>${i+4}</span><div>${who(x)}<small>${esc(x.house)}</small></div>${arrow(x,i+3)}<strong>${x.t}</strong>${flash(r=>r.player_id===x.id)}</div>`).join("");
+  const top=Math.max(1,...hs.map(x=>x.t));
+  $("houses").innerHTML=hs.map((x,i)=>`<div class="house" data-id="${esc(x.h)}" style="background:${x.c}">
+    <div><b>${i===0&&x.t>0&&x.t>hs[1].t?"👑 ":""}${esc(x.h)}</b> ${move(i,before.hs.findIndex(y=>y.h===x.h))}<strong>${x.t}</strong></div>
+    <div class="bar"><i style="width:${Math.max(0,x.t)/top*100}%"></i></div>${flash(r=>r.house===x.h)}</div>`).join("");
+  $("feed").innerHTML=pts.slice(0,6).map(r=>`<p><strong class="${r.pts<0?"down":"up"}">${r.pts>0?"+":""}${r.pts}</strong> ${esc(r.house||players.find(x=>x.id===r.player_id)?.name||"")} · ${esc(r.event)} <small>Day ${r.day}</small></p>`).join("")||"<p>No points yet. Let the games begin.</p>";
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  document.querySelectorAll("#home [data-id]").forEach(x=>{const d=at.get(x.dataset.id)-x.getBoundingClientRect().top;
+    if(d)x.animate([{transform:`translateY(${d}px)`},{transform:"none"}],{duration:600,easing:"ease"})});
+}
+function view(v){
+  $("solo").hidden=v!=="solo";$("houses").hidden=v!=="houses";
+  document.querySelectorAll(".toggle button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+  try{localStorage.setItem("view",v)}catch(e){}}
+document.querySelector(".toggle").onclick=e=>{const v=e.target.dataset.v;if(v)view(v)};
+let saved="solo";try{saved=localStorage.getItem("view")||"solo"}catch(e){}
+view(saved);
 async function load(){
   const [p,s]=await Promise.all([db.from("players").select(),db.from("points").select().order("id",{ascending:false})]);
   if(p.error||s.error)return;
@@ -147,13 +210,8 @@ async function load(){
   const me=getMe(), mine=me&&p.data.find(x=>norm(x.name)===norm(me));
   $("done").hidden=!mine;$("signin").hidden=!!mine;$("join").hidden=!!mine&&!isAdmin;
   if(mine)$("hello").textContent="You’re checked in as "+mine.name+" ("+mine.house+").";
-  const solo=p.data.map(x=>({...x,t:s.data.filter(r=>r.player_id===x.id).reduce((n,r)=>n+r.pts,0)})).sort((a,b)=>b.t-a.t);
-  $("solo").innerHTML=rows(solo.map((x,i)=>[i+1,x.nick?x.name+" the artist formerly known as "+x.nick:x.name,x.house,x.t]));
-  // House score = average of members' points + house bonuses/penalties
-  const hs=HOUSES.map(h=>{const m=solo.filter(x=>x.house===h);
-    const avg=m.length?m.reduce((n,x)=>n+x.t,0)/m.length:0;
-    return [h,Math.round(avg+s.data.filter(r=>r.house===h).reduce((n,r)=>n+r.pts,0))]}).sort((a,b)=>b[1]-a[1]);
-  $("houses").innerHTML=rows(hs);
+  const {solo,hs}=standings(p.data,s.data);
+  drawScores(solo,hs,p.data,s.data);
   const who=$("award").who, keep=who.value;
   const opts=HOUSES.map(h=>["h:"+h,"Whole "+h]).concat(solo.map(x=>["p:"+x.id,x.name]).sort((a,b)=>a[1].localeCompare(b[1])));
   if(document.activeElement!==who){who.innerHTML=opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");if(keep)who.value=keep}
