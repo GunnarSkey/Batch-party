@@ -14,7 +14,7 @@ table{width:100%;border-collapse:collapse}td{padding:.5rem;border-bottom:1px sol
 section[hidden]{display:none}
 body{padding-bottom:calc(5rem + env(safe-area-inset-bottom))}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid #8a93a855;padding-bottom:env(safe-area-inset-bottom)}
-nav a{flex:1;text-align:center;padding:1.1rem;color:var(--ink);text-decoration:none;font-weight:700}
+nav a{flex:1;text-align:center;padding:1.1rem .2rem;font-size:.9rem;color:var(--ink);text-decoration:none;font-weight:700}
 nav a[aria-current]{color:var(--gold)}
 label,small{display:block}label{margin-top:.6rem;font-weight:700}small{font-weight:400}
 input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
@@ -26,12 +26,17 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 #dots{text-align:center;font-size:1.8rem}
 #keys{display:grid;grid-template-columns:repeat(3,4.8rem);gap:1rem;justify-content:center;touch-action:manipulation}
 #keys button{height:4.8rem;border-radius:50%;font-size:1.7rem;margin:0;background:var(--card);color:var(--ink);border:1px solid #8a93a8}
+.day{border-left:3px solid var(--gold);padding-left:.8rem}
+.ev{background:var(--card);border-radius:8px;padding:.6rem;margin:.5rem 0;font-weight:700}
+.arr{font-size:.8rem;opacity:.7;margin:.25rem 0}
+#travel{font-size:.85rem}#travel th button{font-size:.85rem;padding:.4rem}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
 <h2>Individual</h2><table id="solo"></table>
 <h2>House Cup</h2><table id="houses"></table>
 </section>
+<section id="plan" hidden><h2>Itinerary</h2><div id="timeline"></div></section>
 <section id="checkin" hidden>
 <div id="slots"></div>
 
@@ -59,6 +64,12 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <div id="pin"><p id="dots">○ ○ ○ ○</p><div id="keys"></div></div>
 <form id="login" hidden><p>First time on this phone: log in once. After that, just the PIN.</p><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Password" required><button>Log in</button></form>
 <div id="admin" hidden>
+<h2>Add to itinerary</h2>
+<form id="addEvent"><select name="day"></select>
+<input type="number" inputmode="numeric" name="h" min="0" max="23" placeholder="Hour (0–23)" required>
+<input type="number" inputmode="numeric" name="m" min="0" max="59" placeholder="Minute" required>
+<input name="title" placeholder="Event" maxlength="80" required><button>Add event</button></form>
+<div id="eventList"></div>
 <h2>Give or take points</h2>
 <form id="award">
 <select name="who"></select>
@@ -70,7 +81,7 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <h2>Recent points (tap to delete)</h2><div id="log"></div>
 <h2>Travel</h2><div style="overflow-x:auto"><table id="travel"></table></div>
 </div></section>
-<nav><a href="#home">Scores</a><a href="#checkin">Check in</a><a href="#bestman">Best man</a></nav>
+<nav><a href="#home">Scores</a><a href="#plan">Itinerary</a><a href="#checkin">Check in</a><a href="#bestman">Best man</a></nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -84,12 +95,20 @@ const norm=x=>x.toLowerCase().replace(/[\s.]/g,"");
 const when=(f,p)=>f[p+"d"].value+"T"+f[p+"h"].value.padStart(2,"0")+":"+f[p+"m"].value.padStart(2,"0");
 const getMe=()=>{try{return localStorage.getItem("me")}catch(e){return null}};
 const setMe=v=>{try{v?localStorage.setItem("me",v):localStorage.removeItem("me")}catch(e){}};
+const dayName=n=>new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+document.querySelector("#addEvent select").innerHTML=[14,15,16,17,18].map(n=>`<option value="2027-01-${n}">${dayName(n)}</option>`).join("");
 const DAYS=opt("","Choose a day")+[14,15,16,17,18].map(n=>opt("2027-01-"+n,new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))).join("");
 for(const x of document.querySelectorAll(".when select"))x.innerHTML=DAYS;
 const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
-let isAdmin=false;
+let isAdmin=false, travelData=[], sortBy="arrive";
+const stamp=t=>new Date(t).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})+" "+t.slice(11,16);
+function drawTravel(){
+  const list=[...travelData].sort((a,b)=>a[sortBy].localeCompare(b[sortBy]));
+  document.getElementById("travel").innerHTML="<tr>"+[["name","Name"],["arrive","Arrives"],["depart","Leaves"]].map(([k,t])=>`<th><button type="button" data-k="${k}">${t}${k===sortBy?" ▼":""}</button></th>`).join("")+"</tr>"+
+    rows(list.map(x=>[x.name,stamp(x.arrive),stamp(x.depart)]));
+}
 const SLOTS=[7,5,5,Infinity], NOTES=["","🐈 Has a cat","",""];
 $("join").h.innerHTML='<option value="">Choose a house</option>'+HOUSES.map(h=>"<option value='"+esc(h)+"'>"+esc(h)+"</option>").join("");
 
@@ -119,10 +138,15 @@ async function load(){
   const who=$("award").who, keep=who.value;
   const opts=HOUSES.map(h=>["h:"+h,"Whole "+h]).concat(solo.map(x=>["p:"+x.id,x.name]).sort((a,b)=>a[1].localeCompare(b[1])));
   if(document.activeElement!==who){who.innerHTML=opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");if(keep)who.value=keep}
+  const [ev,ar]=await Promise.all([db.from("events").select().order("starts"),db.rpc("travel_times")]);
+  if(ev.error||ar.error)return;
+  const items=ev.data.map(x=>({t:x.starts,h:"ev",x:x.title})).concat(ar.data.flatMap(x=>[{t:x.arrive,h:"arr",x:x.name+" arrives"},{t:x.depart,h:"arr",x:x.name+" leaves"}])).sort((a,b)=>a.t.localeCompare(b.t));
+  $("timeline").innerHTML=[14,15,16,17,18].map(n=>{const d="2027-01-"+n,list=items.filter(i=>i.t.startsWith(d));
+    return `<div class="day"><h2>${dayName(n)}</h2>${list.map(i=>`<div class="${i.h}">${i.t.slice(11,16)} · ${esc(i.x)}</div>`).join("")||"<p class='arr'>Nothing scheduled yet</p>"}</div>`}).join("");
   if(!isAdmin)return;
+  $("eventList").innerHTML=ev.data.map(x=>`<button type="button" data-id="${x.id}">${x.starts.slice(5,16).replace("T"," ")} ${esc(x.title)} (tap to delete)</button>`).join("");
   $("log").innerHTML=s.data.slice(0,15).map(r=>`<button data-id="${r.id}">Day ${r.day}: ${esc(r.house||solo.find(x=>x.id===r.player_id)?.name)}, ${r.pts} (${esc(r.event)})</button>`).join("");
-  const t=await db.from("travel").select().order("arrive");
-  if(t.data)$("travel").innerHTML=rows(t.data.map(x=>[x.name,x.arrive.slice(5,16).replace("T"," "),x.depart.slice(5,16).replace("T"," ")]));
+  travelData=ar.data;drawTravel();
 }
 
 $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
@@ -167,9 +191,16 @@ $("award").onsubmit=async e=>{e.preventDefault();const f=e.target,[k,v]=[f.who.v
   const {error}=await db.from("points").insert({day:+f.day.value,event:f.ev.value,pts:+f.pts.value,[k==="h"?"house":"player_id"]:v});
   if(error)return alert(error.message);
   f.pts.value="";load()};
+$("addEvent").onsubmit=async e=>{e.preventDefault();const f=e.target;
+  const starts=f.day.value+"T"+f.h.value.padStart(2,"0")+":"+f.m.value.padStart(2,"0");
+  const {error}=await db.from("events").insert({starts,title:f.title.value});
+  if(error)return alert(error.message);
+  f.title.value=f.h.value=f.m.value="";load()};
+$("eventList").onclick=async e=>{const id=e.target.dataset.id;if(id&&confirm("Delete this event?")){await db.from("events").delete().eq("id",id);load()}};
+$("travel").onclick=e=>{const k=e.target.dataset.k;if(k){sortBy=k;drawTravel()}};
 $("log").onclick=async e=>{const id=e.target.dataset.id;if(id&&confirm("Delete this entry?")){await db.from("points").delete().eq("id",id);load()}};
 function show(){
-  const v=["checkin","bestman"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
+  const v=["plan","checkin","bestman"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
   document.querySelectorAll("section").forEach(x=>x.hidden=x.id!==v);
   document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   scrollTo(0,0)}
