@@ -52,6 +52,11 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 .panel{border:1px solid var(--gold);border-radius:10px;padding:0 .8rem;margin:.7rem 0}
 .panel summary{padding:.9rem 0;font:1.15rem 'Alfa Slab One',serif;color:var(--gold);cursor:pointer}
 .panel[open]{padding-bottom:.8rem}
+nav{justify-content:flex-end}nav a[hidden]{display:none}
+#more{margin-left:auto;position:relative}#more summary{list-style:none;padding:1.1rem;font-size:.9rem;font-weight:700;cursor:pointer}
+#more summary::-webkit-details-marker{display:none}
+#more div{position:absolute;right:.4rem;bottom:100%;min-width:10rem;background:var(--card);border:1px solid var(--gold);border-radius:10px}
+#more div a{display:block;text-align:left;padding:1rem}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -83,6 +88,8 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <div id="pin"><p id="dots">○ ○ ○ ○</p><div id="keys"></div></div>
 <form id="login" hidden><p>First time on this phone: log in once. After that, just the PIN.</p><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Password" required><button>Log in</button></form>
 <div id="admin" hidden>
+<details class="panel" open><summary>Scoreboard</summary><p id="scoreState"></p><button type="button" id="toggleScores"></button>
+</details>
 <details class="panel"><summary>Add to itinerary</summary>
 <form id="addEvent"><select name="day"></select>
 <input type="number" inputmode="numeric" name="h" min="0" max="23" placeholder="Hour (0–23)" required>
@@ -106,7 +113,7 @@ input[type=date],input[type=time]{-webkit-appearance:none;min-height:2.9rem}
 <details class="panel"><summary>Travel</summary><div style="overflow-x:auto"><table id="travel"></table></div>
 </details>
 </div></section>
-<nav><a href="#home">Scores</a><a href="#plan">Itinerary</a><a href="#checkin">Check in</a><a href="#bestman">Best man</a></nav>
+<nav><a href="#plan">Itinerary</a><a href="#home">Scores</a><details id="more"><summary>☰ More</summary><div><a href="#checkin">Check in</a><a href="#bestman">Best man</a></div></details></nav>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -171,8 +178,13 @@ function drawScores(solo,players,pts){
 async function load(){
   const [p,s]=await Promise.all([db.from("players").select(),db.from("points").select().order("id",{ascending:false})]);
   if(p.error||s.error)return;
+  const st=await db.from("settings").select();
+  if(!st.error&&st.data[0])scoresOpen=st.data[0].scores_open;
   const me=getMe(), mine=me&&p.data.find(x=>norm(x.name)===norm(me));
   $("done").hidden=!mine;$("signin").hidden=!!mine;$("join").hidden=!!mine&&!isAdmin;
+  signedIn=!!mine;apply();
+  $("scoreState").textContent=scoresOpen?"Everyone can see the scores.":"Scores are hidden from everyone but you.";
+  $("toggleScores").textContent=scoresOpen?"Hide scoring":"Open scoring";
   if(mine)$("hello").textContent="✅ Checked in as "+mine.name;
   const pts=s.data.filter(r=>r.player_id); // ignores old house awards
   const solo=standings(p.data,pts);
@@ -200,13 +212,13 @@ $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
   if(!f.n.value.trim())return;
   const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:"",s:"",a:when(f,"a"),d:when(f,"d")});
   $("joinMsg").textContent=error?"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
-  if(!error){setMe(f.n.value.trim());if(f.k.value.trim())await db.rpc("set_nickname",{n:f.n.value.trim(),k:f.k.value});f.reset();load()}};
+  if(!error){setMe(f.n.value.trim());signedIn=true;location.hash="plan";if(f.k.value.trim())await db.rpc("set_nickname",{n:f.n.value.trim(),k:f.k.value});f.reset();load()}};
 $("signin").onsubmit=async e=>{e.preventDefault();const n=e.target.n.value.trim();
   const {data,error}=await db.from("players").select("name");
   if(error){$("signMsg").textContent="Couldn’t connect. Try again.";return}
   const hit=data.find(x=>norm(x.name)===norm(n));
   if(!hit){$("signMsg").textContent="No check-in under that name. Fill out a new one below.";$("join").n.value=n;return}
-  setMe(hit.name);$("signMsg").textContent="";e.target.reset();load()};
+  setMe(hit.name);signedIn=true;location.hash="plan";$("signMsg").textContent="";e.target.reset();load()};
 $("edit").onsubmit=async e=>{e.preventDefault();const f=e.target;
   if(when(f,"d")<=when(f,"a")){$("editMsg").textContent="Leaving has to be after arriving.";return}
   const {error}=await db.rpc("update_travel",{n:getMe(),a:when(f,"a"),d:when(f,"d")});
@@ -216,11 +228,11 @@ $("nick").onsubmit=async e=>{e.preventDefault();const f=e.target;
   const {error}=await db.rpc("set_nickname",{n:getMe(),k:f.k.value});
   $("nickMsg").textContent=error?"Not saved. Try again.":"Nickname saved.";
   if(!error){f.reset();load()}};
-$("out").onclick=()=>{setMe(null);$("nickMsg").textContent=$("editMsg").textContent=$("joinMsg").textContent="";load()};
+$("out").onclick=()=>{setMe(null);signedIn=false;$("nickMsg").textContent=$("editMsg").textContent=$("joinMsg").textContent="";load()};
 // The PIN is a screen lock; the saved Supabase login is what actually allows changes
 let code="";
 const dots=()=>$("dots").textContent=[0,1,2,3].map(i=>i<code.length?"●":"○").join(" ");
-const unlock=()=>{isAdmin=true;$("pin").hidden=$("login").hidden=true;$("admin").hidden=false;load()};
+const unlock=()=>{isAdmin=true;$("pin").hidden=$("login").hidden=true;$("admin").hidden=false;apply();load()};
 $("keys").innerHTML=["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>k?`<button type="button">${k}</button>`:"<span></span>").join("");
 $("keys").onclick=async e=>{const b=e.target.closest("button");if(!b)return;
   code=b.textContent==="⌫"?code.slice(0,-1):(code+b.textContent).slice(0,4);dots();
@@ -252,11 +264,24 @@ $("people").onclick=async e=>{const id=e.target.dataset.id;
   load()};
 $("travel").onclick=e=>{const k=e.target.dataset.k;if(k){sortBy=k;drawTravel()}};
 $("log").onclick=async e=>{const id=e.target.dataset.id;if(id&&confirm("Delete this entry?")){await db.from("points").delete().eq("id",id);load()}};
-function show(){
-  const v=["plan","checkin","bestman"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
+// signed-in phones get the itinerary; everyone else is held at check-in
+let signedIn=!!getMe(), scoresOpen=false;
+function apply(){
+  const h=location.hash.slice(1);
+  let v=["home","plan","checkin","bestman"].includes(h)?h:"plan";
+  if(v==="home"&&!scoresOpen&&!isAdmin)v="plan";
+  if(!signedIn&&!isAdmin&&v!=="bestman")v="checkin";
   document.querySelectorAll("section").forEach(x=>x.hidden=x.id!==v);
+  const link=k=>document.querySelector(`nav a[href="#${k}"]`);
+  link("plan").hidden=!signedIn&&!isAdmin;
+  link("home").hidden=!isAdmin&&!(signedIn&&scoresOpen);
   document.querySelectorAll("nav a").forEach(a=>a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  scrollTo(0,0);grow()}
-onhashchange=show;if(!getMe()&&!location.hash)location.hash="checkin";show();
+}
+function show(){apply();$("more").open=false;scrollTo(0,0);grow()}
+onhashchange=show;show();
+$("toggleScores").onclick=async()=>{
+  const {error}=await db.from("settings").update({scores_open:!scoresOpen}).eq("id",1);
+  if(error)return alert(error.message);
+  load()};
 load();setInterval(load,10000);
 </script></body></html>
