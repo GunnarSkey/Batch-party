@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-title" content="Bachelor Cup">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Bachelor Cup</title>
 <meta name="theme-color" content="#0a0a0a">
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Karla:wght@400;700&display=swap" rel="stylesheet">
@@ -57,13 +58,31 @@ nav{justify-content:flex-end}nav a[hidden]{display:none}
 #more summary::-webkit-details-marker{display:none}
 #more div{position:absolute;right:.4rem;bottom:100%;min-width:10rem;background:var(--card);border:1px solid var(--gold);border-radius:10px}
 #more div a{display:block;text-align:left;padding:1rem}
+dialog{box-sizing:border-box;width:min(92vw,24rem);max-height:88vh;background:var(--bg);color:var(--ink);border:2px solid var(--gold);border-radius:16px;padding:1rem}
+dialog::backdrop{background:#000c}dialog h2{margin:0 0 .6rem;color:var(--gold)}
+.tabs{display:flex;gap:.4rem}.tabs button{background:var(--card);color:var(--ink)}.tabs [aria-pressed=true]{background:var(--gold);color:#0a0a0a}
+.step2{margin:.9rem 0}.step2 p{margin:0 0 .4rem;font-weight:700}
+.mock{display:flex;align-items:center;justify-content:space-between;gap:.6rem;background:#2a2a2e;color:#fff;border-radius:12px;padding:.6rem .9rem;font-size:.85rem}
+.hit{display:inline-flex;align-items:center;justify-content:center;min-width:2rem;height:2rem;padding:0 .4rem;border-radius:2rem;border:3px solid var(--gold);color:#4da3ff;font-weight:700;animation:pulse 1.4s infinite}
+.icon{width:3rem;height:3rem;border-radius:.7rem;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #d4af3755}}
+@media(prefers-reduced-motion:reduce){.hit{animation:none}}
+#bonus{text-align:center;overflow:hidden;padding:5rem 1rem 1rem}
+#sparks i{position:absolute;width:7px;height:7px;border-radius:50%;pointer-events:none}
+.check{display:flex;gap:.6rem;align-items:center}.check input{width:1.4rem;height:1.4rem}
+#countdown{text-align:center;font:1.4rem 'Alfa Slab One',serif;color:var(--gold);border:2px solid var(--gold);border-radius:10px;padding:.8rem}
+#favor{text-align:center}#favorBtn{background:#d11f1f;color:#fff;font-size:1.4rem;padding:1.6rem;border-radius:1rem;box-shadow:0 6px 0 #7a0f0f}#favorBtn:disabled{background:#555;box-shadow:none}
+.title{display:block;color:var(--gold);font-size:.8rem}.block+.title{color:var(--gold)}
+#shame p{margin:.3rem 0;padding:.5rem .7rem;background:#2a1010;border-radius:8px}#shame small{display:inline;opacity:.6}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
 <div id="solo"><div id="podium"></div><div id="ranks"></div></div>
 <h2>Recent highlights</h2><div id="feed"></div>
+<div id="shameBox" hidden><h2>Hall of Shame</h2><div id="shame"></div></div>
 </section>
-<section id="plan" hidden><h2>Itinerary</h2><div id="timeline"></div></section>
+<section id="plan" hidden><div id="favor" hidden><h2>Groom’s Favor</h2><select id="favorWho"></select><button type="button" id="favorBtn"></button></div>
+<p id="countdown"></p><h2>Itinerary</h2><div id="timeline"></div></section>
 <section id="checkin" hidden>
 <h2>Check in</h2>
 <div id="done" hidden><p id="hello"></p>
@@ -74,12 +93,15 @@ nav{justify-content:flex-end}nav a[hidden]{display:none}
 <form id="join"><h2>New check-in</h2>
 <label>First name and last initial<input name="n" placeholder="Mike S." required></label>
 <label>Nickname (optional)<input name="k" maxlength="30"></label>
+<label class="check"><input type="checkbox" name="local"> I live in Nashville</label>
+<div id="travelRows">
 <div class="when"><label>Arrival day<select name="ad" required></select></label>
 <label>Hour (0–23)<input type="number" inputmode="numeric" name="ah" min="0" max="23" placeholder="14" required></label>
 <label>Minute<input type="number" inputmode="numeric" name="am" min="0" max="59" placeholder="30" required></label></div>
 <div class="when"><label>Leaving day<select name="dd" required></select></label>
 <label>Hour (0–23)<input type="number" inputmode="numeric" name="dh" min="0" max="23" placeholder="14" required></label>
 <label>Minute<input type="number" inputmode="numeric" name="dm" min="0" max="59" placeholder="30" required></label></div>
+</div>
 <button>Check in</button><p id="joinMsg"></p>
 </form>
 </section>
@@ -113,7 +135,13 @@ nav{justify-content:flex-end}nav a[hidden]{display:none}
 <details class="panel"><summary>Travel</summary><div style="overflow-x:auto"><table id="travel"></table></div>
 </details>
 </div></section>
-<nav><a href="#plan">Itinerary</a><a href="#home">Scores</a><details id="more"><summary>☰ More</summary><div><a href="#checkin">Check in</a><a href="#bestman">Best man</a></div></details></nav>
+<nav><a href="#plan">Itinerary</a><a href="#home">Scores</a><details id="more"><summary>☰ More</summary><div><a href="#checkin">Check in</a><a href="#bestman">Best man</a><a href="#" id="howto">Add to Home Screen</a></div></details></nav>
+
+<dialog id="install"><h2>Make it an app</h2>
+<div class="tabs"><button type="button" data-os="ios">iPhone</button><button type="button" data-os="android">Android</button></div>
+<div id="steps"></div><button type="button" id="closeInstall">Got it</button></dialog>
+
+<dialog id="bonus"><div id="sparks"></div><h2 id="bonusText"></h2><button type="button" id="closeBonus">Nice!</button></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -165,16 +193,44 @@ function drawScores(solo,players,pts){
     const n=a.reduce((t,r)=>t+r.pts,0);return `<em class="flash ${n<0?"down":"up"}">${n>0?"+":""}${n}</em>`};
   const at=new Map([...document.querySelectorAll("#home [data-id]")].map(x=>[x.dataset.id,x.getBoundingClientRect().top]));
   const last=solo.length>3&&solo.at(-1).t<solo.at(-2).t?solo.at(-1).id:null;
-  const who=x=>esc(x.name)+(x.id===last?" 🐢":"")+(x.nick?`<small>the artist formerly known as ${esc(x.nick)}</small>`:"");
+  const first=solo.length>1&&solo[0].t>solo[1].t?solo[0].id:null;
+  const who=x=>esc(x.name)+(x.id===last?" 🐢":"")+(x.id===first?`<span class="title">👑 Head Groomsman</span>`:x.id===last?`<span class="title">🚰 Designated Water Boy</span>`:"")+(x.nick?`<small>${aka(x.id)} ${esc(x.nick)}</small>`:"");
   const arrow=(x,i)=>move(i,before.findIndex(y=>y.id===x.id));
   $("podium").innerHTML=[1,0,2].filter(i=>solo[i]).map(i=>{const x=solo[i];
     return `<div class="step p${i}" data-id="${x.id}"><div>${who(x)}</div><div class="block"><b>${["🥇","🥈","🥉"][i]}</b><strong>${x.t}</strong>${arrow(x,i)}${flash(r=>r.player_id===x.id)}</div></div>`}).join("")||"<p>No one has checked in yet.</p>";
   $("ranks").innerHTML=solo.slice(3).map((x,i)=>`<div class="row" data-id="${x.id}"><span>${i+4}</span><div>${who(x)}</div>${arrow(x,i+3)}<strong>${x.t}</strong>${flash(r=>r.player_id===x.id)}</div>`).join("");
-  $("feed").innerHTML=pts.slice(0,6).map(r=>`<p><strong class="${r.pts<0?"down":"up"}">${r.pts>0?"+":""}${r.pts}</strong> ${esc(players.find(x=>x.id===r.player_id)?.name||"")} · ${esc(r.event)} <small>Day ${r.day}</small></p>`).join("")||"<p>No points yet. Let the games begin.</p>";
+  const line=r=>`<p><strong class="${r.pts<0?"down":"up"}">${r.pts>0?"+":""}${r.pts}</strong> ${esc(players.find(x=>x.id===r.player_id)?.name||"")} · ${esc(r.event)} ${r.day?`<small>Day ${r.day}</small>`:""}</p>`;
+  $("feed").innerHTML=pts.filter(r=>r.pts>=0).slice(0,6).map(line).join("")||"<p>No points yet. Let the games begin.</p>";
+  const bad=pts.filter(r=>r.pts<0);
+  $("shameBox").hidden=!bad.length;$("shame").innerHTML=bad.slice(0,10).map(line).join("");
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   document.querySelectorAll("#home [data-id]").forEach(x=>{const d=at.get(x.dataset.id)-x.getBoundingClientRect().top;
     if(d)x.animate([{transform:`translateY(${d}px)`},{transform:"none"}],{duration:600,easing:"ease"})});
 }
+// each person gets one random nickname intro per visit
+const AKA=["the artist formerly known as","AKA","Best known as","He likes when you call him"], picks={};
+const aka=id=>picks[id]??=AKA[Math.floor(Math.random()*AKA.length)];
+const BONUS={"Early check-in":"50 Points Awarded for Early Check-in!","Keeping track of Gunnar’s Ranger progress":"50 points awarded for keeping track of Gunnar’s Ranger progress"};
+let queue=[];
+const seenBonus=()=>{try{return JSON.parse(localStorage.getItem("bonus"))||[]}catch(e){return []}};
+function celebrate(){
+  if($("bonus").open||!queue.length)return;
+  $("bonusText").textContent=BONUS[queue[0].event];$("bonus").showModal();fireworks()}
+function fireworks(){
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  [0,350,700,1200].forEach(wait=>setTimeout(()=>{
+    const x=15+Math.random()*70,y=10+Math.random()*35,c=["#d4af37","#fff","#ff5a4d","#4da3ff"][Math.floor(Math.random()*4)];
+    for(let k=0;k<24;k++){const d=document.createElement("i"),a=k/24*6.283,len=50+Math.random()*50;
+      d.style.cssText=`left:${x}%;top:${y}%;background:${c}`;$("sparks").append(d);
+      d.animate([{transform:"none",opacity:1},{transform:`translate(${Math.cos(a)*len}px,${Math.sin(a)*len+30}px)`,opacity:0}],{duration:1100,easing:"cubic-bezier(.1,.7,.4,1)"}).onfinish=()=>d.remove()}},wait))}
+$("closeBonus").onclick=()=>$("bonus").close();
+$("bonus").onclose=()=>{const b=queue.shift();if(b)try{localStorage.setItem("bonus",JSON.stringify([...seenBonus(),b.id]))}catch(e){}celebrate()};
+const isGroom=n=>norm(n)==="scotts";
+const day=t=>new Date(t).toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
+function countdown(){
+  const m=Math.floor((new Date(2027,0,14)-Date.now())/60000);
+  $("countdown").textContent=m>0?`⏳ ${Math.floor(m/1440)} days, ${Math.floor(m/60)%24} hrs, ${m%60} min to go`:"🎉 It’s party time!"}
+countdown();setInterval(countdown,10000);
 async function load(){
   const [p,s]=await Promise.all([db.from("players").select(),db.from("points").select().order("id",{ascending:false})]);
   if(p.error||s.error)return;
@@ -187,13 +243,21 @@ async function load(){
   $("toggleScores").textContent=scoresOpen?"Hide scoring":"Open scoring";
   if(mine)$("hello").textContent="✅ Checked in as "+mine.name;
   const pts=s.data.filter(r=>r.player_id); // ignores old house awards
-  const solo=standings(p.data,pts);
+  const solo=standings(p.data.filter(x=>!isGroom(x.name)),pts); // the groom doesn't compete
   drawScores(solo,p.data,pts);
+  const groom=!!mine&&isGroom(mine.name);$("favor").hidden=!groom;
+  if(groom){
+    const sel=$("favorWho"), pick=sel.value, used=pts.some(r=>r.event==="Groom’s Favor"&&day(r.created)===day(Date.now()));
+    if(document.activeElement!==sel){sel.innerHTML=opt("","Choose a groomsman")+solo.map(x=>opt(x.id,esc(x.name))).join("");sel.value=pick}
+    $("favorBtn").disabled=used;$("favorBtn").textContent=used?"Used today. Come back tomorrow.":"GRANT 50 POINTS"}
+  if(mine&&!$("bonus").open){ // show each check-in bonus once per phone
+    const old=seenBonus();queue=pts.filter(r=>r.player_id===mine.id&&BONUS[r.event]&&!old.includes(r.id)).reverse();celebrate()}
   const who=$("award").who, keep=who.value;
   const opts=solo.map(x=>[x.id,x.name]).sort((a,b)=>a[1].localeCompare(b[1]));
   if(document.activeElement!==who){who.innerHTML=opts.map(o=>`<option value="${esc(o[0])}">${esc(o[1])}</option>`).join("");if(keep)who.value=keep}
   const [ev,ar]=await Promise.all([db.from("events").select().order("starts"),db.rpc("travel_times")]);
   if(ev.error||ar.error)return;
+  $("edit").hidden=!mine||!ar.data.some(x=>norm(x.name)===norm(mine.name));
   const items=ev.data.map(x=>({t:x.starts,h:"ev",x:x.title})).concat(ar.data.flatMap(x=>[{t:x.arrive,h:"arr",x:x.name+" arrives"},{t:x.depart,h:"arr",x:x.name+" leaves"}])).sort((a,b)=>a.t.localeCompare(b.t));
   const html='<i id="fill"></i>'+[14,15,16,17,18].map(n=>`<div class="item date">${dayName(n)}</div>`+
     items.filter(x=>x.t.startsWith("2027-01-"+n)).map(x=>`<div class="item ${x.h}">${x.t.slice(11,16)} · ${esc(x.x)}</div>`).join("")).join("");
@@ -202,17 +266,29 @@ async function load(){
     document.querySelectorAll("#timeline .item").forEach(x=>seen.observe(x));grow()}
   if(!isAdmin)return;
   $("eventList").innerHTML=ev.data.map(x=>`<button type="button" data-id="${x.id}">${x.starts.slice(5,16).replace("T"," ")} ${esc(x.title)} (tap to delete)</button>`).join("");
-  $("log").innerHTML=pts.slice(0,15).map(r=>`<button data-id="${r.id}">Day ${r.day}: ${esc(solo.find(x=>x.id===r.player_id)?.name)}, ${r.pts} (${esc(r.event)})</button>`).join("");
-  $("people").innerHTML=[...solo].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<button type="button" data-id="${x.id}">${esc(x.name)} (tap to delete)</button>`).join("")||"<p>No players yet.</p>";
+  $("log").innerHTML=pts.slice(0,15).map(r=>`<button data-id="${r.id}">${r.day?"Day "+r.day+": ":""}${esc(p.data.find(x=>x.id===r.player_id)?.name)}, ${r.pts} (${esc(r.event)})</button>`).join("");
+  $("people").innerHTML=[...p.data].sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<button type="button" data-id="${x.id}">${esc(x.name)} (tap to delete)</button>`).join("")||"<p>No players yet.</p>";
   travelData=ar.data;drawTravel();
 }
 
 $("join").onsubmit=async e=>{e.preventDefault();const f=e.target;
-  if(when(f,"d")<=when(f,"a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
+  const local=f.local.checked;
+  if(!local&&when(f,"d")<=when(f,"a")){$("joinMsg").textContent="Leaving has to be after arriving.";return}
   if(!f.n.value.trim())return;
-  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:"",s:"",a:when(f,"a"),d:when(f,"d")});
+  const {error}=await db.rpc("join_party",{n:f.n.value.trim(),h:"",s:"",a:local?null:when(f,"a"),d:local?null:when(f,"d")});
   $("joinMsg").textContent=error?"Not saved. If that name already checked in, ask the best man to fix it.":"You’re checked in.";
-  if(!error){setMe(f.n.value.trim());signedIn=true;location.hash="plan";if(f.k.value.trim())await db.rpc("set_nickname",{n:f.n.value.trim(),k:f.k.value});f.reset();load()}};
+  if(!error){setMe(f.n.value.trim());signedIn=true;location.hash="plan";if(!installed())openGuide();if(f.k.value.trim())await db.rpc("set_nickname",{n:f.n.value.trim(),k:f.k.value});f.reset();syncLocal();load()}};
+function syncLocal(){
+  const off=$("join").local.checked;$("travelRows").hidden=off;
+  document.querySelectorAll("#travelRows select,#travelRows input").forEach(x=>x.disabled=off)}
+$("join").local.onchange=syncLocal;syncLocal();
+$("favorBtn").onclick=async()=>{
+  const sel=$("favorWho");
+  if(!sel.value)return alert("Choose a groomsman first.");
+  if(!confirm("Give "+sel.selectedOptions[0].textContent+" 50 points? You get one per day."))return;
+  const {error}=await db.rpc("grant_favor",{target:sel.value});
+  if(error)alert(error.message.includes("used")?"Already used today.":"That didn’t go through. Try again.");
+  load()};
 $("signin").onsubmit=async e=>{e.preventDefault();const n=e.target.n.value.trim();
   const {data,error}=await db.from("players").select("name");
   if(error){$("signMsg").textContent="Couldn’t connect. Try again.";return}
@@ -283,5 +359,26 @@ $("toggleScores").onclick=async()=>{
   const {error}=await db.from("settings").update({scores_open:!scoresOpen}).eq("id",1);
   if(error)return alert(error.message);
   load()};
+// picture guide for adding the site to the home screen
+const SHARE='<svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 13V2M5 5l4-4 4 4M5 8H2v11h14V8h-3"/></svg>';
+const hit=x=>`<span class="hit">${x}</span>`, icon='<span class="mock" style="justify-content:center"><span style="text-align:center"><span class="icon">🏆</span>Bachelor Cup</span></span>';
+const bar=(a,b,c)=>`<div class="mock"><span>${a}</span><span>${b}</span><span>${c}</span></div>`;
+const GUIDE={
+  ios:[["In Safari, tap Share (it may be under •••)",bar("‹ ›",location.hostname,hit(SHARE))],
+    ["Scroll down and tap Add to Home Screen",bar("Add to Home Screen","",hit("＋"))],
+    ["Tap Add in the top corner",bar("Cancel","Add to Home Screen",hit("Add"))],
+    ["Open the new icon and sign in with your name",icon]],
+  android:[["In Chrome, tap the three dots",bar("⌂",location.hostname,hit("⋮"))],
+    ["Tap Add to Home screen",bar("Add to Home screen","",hit("⊕"))],
+    ["Tap Install or Add",bar("Bachelor Cup","Cancel",hit("Install"))],
+    ["Open the new icon (sign in with your name if asked)",icon]]};
+function guide(os){
+  $("steps").innerHTML=GUIDE[os].map(([t,pic],i)=>`<div class="step2"><p>${i+1}. ${t}</p>${pic}</div>`).join("");
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.os===os))}
+function openGuide(){guide(/android/i.test(navigator.userAgent)?"android":"ios");$("install").showModal();$("install").scrollTop=0}
+const installed=()=>navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+document.querySelector(".tabs").onclick=e=>{const os=e.target.dataset.os;if(os)guide(os)};
+$("closeInstall").onclick=()=>$("install").close();
+$("howto").onclick=e=>{e.preventDefault();$("more").open=false;openGuide()};
 load();setInterval(load,10000);
 </script></body></html>
