@@ -74,6 +74,7 @@ dialog::backdrop{background:#000c}dialog h2{margin:0 0 .6rem;color:var(--gold)}
 #favor{text-align:center}#favorBtn{background:#d11f1f;color:#fff;font-size:1.4rem;padding:1.6rem;border-radius:1rem;box-shadow:0 6px 0 #7a0f0f}#favorBtn:disabled{background:#555;box-shadow:none}
 .title{display:block;color:var(--gold);font-size:.8rem}.block+.title{color:var(--gold)}
 #shame p{margin:.3rem 0;padding:.5rem .7rem;background:#2a1010;border-radius:8px}#shame small{display:inline;opacity:.6}
+#bonus.roast{border-color:#e0453a;padding-top:1.5rem}#bonus.roast h2{color:#e0453a;font-size:2.6rem;line-height:1.15}
 </style></head><body>
 <h1>Bachelor Cup</h1>
 <section id="home">
@@ -108,7 +109,6 @@ dialog::backdrop{background:#000c}dialog h2{margin:0 0 .6rem;color:var(--gold)}
 
 <section id="bestman" hidden><h2>Best man only</h2>
 <div id="pin"><p id="dots">○ ○ ○ ○</p><div id="keys"></div></div>
-<form id="login" hidden><p>First time on this phone: log in once. After that, just the PIN.</p><input name="e" type="email" placeholder="Email" required><input name="p" type="password" placeholder="Password" required><button>Log in</button></form>
 <div id="admin" hidden>
 <details class="panel" open><summary>Scoreboard</summary><p id="scoreState"></p><button type="button" id="toggleScores"></button>
 </details>
@@ -157,7 +157,7 @@ const dayName=n=>new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",
 document.querySelector("#addEvent select").innerHTML=[14,15,16,17,18].map(n=>`<option value="2027-01-${n}">${dayName(n)}</option>`).join("");
 const DAYS=opt("","Choose a day")+[14,15,16,17,18].map(n=>opt("2027-01-"+n,new Date(2027,0,n).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"}))).join("");
 for(const x of document.querySelectorAll(".when select"))x.innerHTML=DAYS;
-const db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
+let db=supabase.createClient(URL_,KEY), $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rows=a=>a.map(r=>"<tr>"+r.map(c=>"<td>"+esc(c)+"</td>").join("")+"</tr>").join("");
 let lastPlan="";
@@ -210,12 +210,13 @@ function drawScores(solo,players,pts){
 // each person gets one random nickname intro per visit
 const AKA=["the artist formerly known as","AKA","Best known as","He likes when you call him"], picks={};
 const aka=id=>picks[id]??=AKA[Math.floor(Math.random()*AKA.length)];
-const BONUS={"Early check-in":"50 Points Awarded for Early Check-in!","Keeping track of Gunnar’s Ranger progress":"50 points awarded for keeping track of Gunnar’s Ranger progress"};
+const BONUS={"Being a tool":"YOU LOSE 100 POINTS FOR BEING A TOOL 🔨","Early check-in":"50 Points Awarded for Early Check-in!","Keeping track of Gunnar’s Ranger progress":"50 points awarded for keeping track of Gunnar’s Ranger progress"};
 let queue=[];
 const seenBonus=()=>{try{return JSON.parse(localStorage.getItem("bonus"))||[]}catch(e){return []}};
 function celebrate(){
   if($("bonus").open||!queue.length)return;
-  $("bonusText").textContent=BONUS[queue[0].event];$("bonus").showModal();fireworks()}
+  $("bonusText").textContent=BONUS[queue[0].event];const bad=queue[0].event==="Being a tool";$("bonus").classList.toggle("roast",bad);$("closeBonus").textContent=bad?"I deserve this":"Nice!";
+  $("bonus").showModal();if(!bad)fireworks()}
 function fireworks(){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   [0,350,700,1200].forEach(wait=>setTimeout(()=>{
@@ -260,7 +261,7 @@ async function load(){
   $("edit").hidden=!mine||!ar.data.some(x=>norm(x.name)===norm(mine.name));
   const items=ev.data.map(x=>({t:x.starts,h:"ev",x:x.title})).concat(ar.data.flatMap(x=>[{t:x.arrive,h:"arr",x:x.name+" arrives"},{t:x.depart,h:"arr",x:x.name+" leaves"}])).sort((a,b)=>a.t.localeCompare(b.t));
   const html='<i id="fill"></i>'+[14,15,16,17,18].map(n=>`<div class="item date">${dayName(n)}</div>`+
-    items.filter(x=>x.t.startsWith("2027-01-"+n)).map(x=>`<div class="item ${x.h}">${x.t.slice(11,16)} · ${esc(x.x)}</div>`).join("")).join("");
+    items.filter(x=>x.t.startsWith("2027-01-"+n)).map(x=>`<div class="item ${x.h}">${x.t.slice(11,16)==="00:00"?"":x.t.slice(11,16)+" · "}${esc(x.x)}</div>`).join("")).join("");
   if(html!==lastPlan){ // redraw only on changes, so the animation doesn't replay every refresh
     lastPlan=html;$("timeline").innerHTML=html;
     document.querySelectorAll("#timeline .item").forEach(x=>seen.observe(x));grow()}
@@ -305,23 +306,19 @@ $("nick").onsubmit=async e=>{e.preventDefault();const f=e.target;
   $("nickMsg").textContent=error?"Not saved. Try again.":"Nickname saved.";
   if(!error){f.reset();load()}};
 $("out").onclick=()=>{setMe(null);signedIn=false;$("nickMsg").textContent=$("editMsg").textContent=$("joinMsg").textContent="";load()};
-// The PIN is a screen lock; the saved Supabase login is what actually allows changes
+// the database checks the PIN and hands back a temporary pass
 let code="";
 const dots=()=>$("dots").textContent=[0,1,2,3].map(i=>i<code.length?"●":"○").join(" ");
-const unlock=()=>{isAdmin=true;$("pin").hidden=$("login").hidden=true;$("admin").hidden=false;apply();load()};
+const unlock=()=>{isAdmin=true;$("pin").hidden=true;$("admin").hidden=false;apply();load()};
 $("keys").innerHTML=["1","2","3","4","5","6","7","8","9","","0","⌫"].map(k=>k?`<button type="button">${k}</button>`:"<span></span>").join("");
 $("keys").onclick=async e=>{const b=e.target.closest("button");if(!b)return;
   code=b.textContent==="⌫"?code.slice(0,-1):(code+b.textContent).slice(0,4);dots();
   if(code.length<4)return;
-  const ok=code==="8017";code="";
-  if(!ok){$("dots").textContent="Wrong PIN";setTimeout(dots,900);return}
-  dots();
-  const {data}=await db.auth.getSession();
-  if(data.session)unlock();else{$("pin").hidden=true;$("login").hidden=false}};
-$("login").onsubmit=async e=>{e.preventDefault();const f=e.target;
-  const {error}=await db.auth.signInWithPassword({email:f.e.value,password:f.p.value});
-  if(error)return alert(error.message);
-  unlock()};
+  const pin=code;code="";
+  const {data,error}=await db.rpc("admin_login",{pin});
+  if(error||!data){$("dots").textContent=!error?"Wrong PIN":error.message.includes("locked")?"Locked for an hour":"Couldn’t connect";setTimeout(dots,1500);return}
+  db=supabase.createClient(URL_,KEY,{auth:{persistSession:false,storageKey:"bestman"},global:{headers:{"x-admin-token":data}}});
+  dots();unlock()};
 $("award").onsubmit=async e=>{e.preventDefault();const f=e.target;
   if(!f.who.value)return alert("No players yet.");
   const {error}=await db.from("points").insert({day:+f.day.value,event:f.ev.value,pts:+f.pts.value,player_id:f.who.value});
